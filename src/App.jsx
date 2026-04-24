@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { TrendingUp, AlertCircle, Zap, Clock, DollarSign, Target, Zap as FollowUpIcon, Save, Share2 } from 'lucide-react';
+import { TrendingUp, AlertCircle, Zap, Clock, DollarSign, Target, Save, Share2, Factory, Building2, BookOpen } from 'lucide-react';
 
 export default function CREGXEngine() {
+  const [selectedSector, setSelectedSector] = useState('manufacturing');
   const [inputs, setInputs] = useState({
     companyName: 'Acme Corporation',
     pocName: 'John Smith',
@@ -17,10 +18,65 @@ export default function CREGXEngine() {
   const [saveStatus, setSaveStatus] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Industry-specific conversion rates and defaults
+  const sectorData = {
+    manufacturing: {
+      name: 'Manufacturing',
+      icon: Factory,
+      conversionRate: 0.08, // 8%
+      description: 'B2B manufacturing, industrial products',
+      defaultLeads: 60,
+      defaultTicketSize: 500000,
+      defaultDaysToClose: 30,
+      conversionRange: '5-12%',
+      avgCycle: '30-60 days',
+      notes: 'Higher conversion due to B2B decision-making'
+    },
+    realEstate: {
+      name: 'Real Estate',
+      icon: Building2,
+      conversionRate: 0.015, // 1.5%
+      description: 'Residential & commercial properties',
+      defaultLeads: 40,
+      defaultTicketSize: 20000000,
+      defaultDaysToClose: 90,
+      conversionRange: '0.5-3%',
+      avgCycle: '90-180 days',
+      notes: 'Lower conversion due to high price point & long cycle'
+    },
+    education: {
+      name: 'Education',
+      icon: BookOpen,
+      conversionRate: 0.25, // 25%
+      description: 'Educational institutions & courses',
+      defaultLeads: 100,
+      defaultTicketSize: 200000,
+      defaultDaysToClose: 7,
+      conversionRange: '20-35%',
+      avgCycle: '7-14 days',
+      notes: 'Highest conversion due to quick decisions & affordability'
+    }
+  };
+
+  const currentSector = sectorData[selectedSector];
+  const SectorIcon = currentSector.icon;
+
   const handleInputChange = (field, value) => {
     setInputs(prev => ({
       ...prev,
       [field]: isNaN(value) ? value : parseFloat(value) || 0,
+    }));
+  };
+
+  const handleSectorChange = (sector) => {
+    setSelectedSector(sector);
+    // Update defaults based on sector
+    const defaults = sectorData[sector];
+    setInputs(prev => ({
+      ...prev,
+      monthlyLeads: defaults.defaultLeads,
+      ticketSize: defaults.defaultTicketSize,
+      daysToClose: defaults.defaultDaysToClose,
     }));
   };
 
@@ -43,7 +99,8 @@ export default function CREGXEngine() {
 
   const calculateRevenueDelay = () => {
     const { monthlyLeads, ticketSize } = inputs;
-    return monthlyLeads * 0.15 * ticketSize;
+    // Use industry-specific conversion rate
+    return monthlyLeads * currentSector.conversionRate * ticketSize;
   };
 
   const calculateDormancyRisk = () => {
@@ -109,7 +166,12 @@ export default function CREGXEngine() {
     else insights.push("✨ Pipeline is healthy with strong decision momentum");
     
     insights.push(`⏰ Leads lose interest within ${intentDecay} hours`);
-    if (revenueDelay / 1000000 > 0.1) insights.push(`💰 ₹${revenueDelay.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ',')} revenue delayed`);
+    if (revenueDelay / 1000000 > 0.1) {
+      const displayValue = revenueDelay >= 10000000 ? 
+        `₹${(revenueDelay / 10000000).toFixed(1)}Cr` : 
+        `₹${(revenueDelay / 100000).toFixed(1)}L`;
+      insights.push(`💰 ${displayValue} revenue delayed per month`);
+    }
     if (inputs.followUpType === 'Manual') insights.push("🤖 Automate follow-ups for +25-40% improvement");
     if (dormancyRisk.risk === 'Critical') insights.push(`🚨 CRITICAL: Contact every ${dormancyRisk.recommendedFollowUpDays} days max`);
     
@@ -118,7 +180,6 @@ export default function CREGXEngine() {
 
   const insights = generateInsights();
 
-  // AUTO-SAVE TO GOOGLE SHEETS
   const saveToGoogleSheets = async () => {
     setLoading(true);
     setSaveStatus('💾 Saving to Google Sheets...');
@@ -126,6 +187,8 @@ export default function CREGXEngine() {
     try {
       const data = {
         timestamp: new Date().toLocaleString(),
+        sector: currentSector.name,
+        conversionRate: (currentSector.conversionRate * 100).toFixed(2) + '%',
         companyName: inputs.companyName,
         pocName: inputs.pocName,
         pocContact: inputs.pocContact,
@@ -143,10 +206,8 @@ export default function CREGXEngine() {
         followUpEffectiveness: followUpEffectiveness.toFixed(0),
       };
 
-      // ⚠️ REPLACE THIS WITH YOUR GOOGLE APPS SCRIPT DEPLOYMENT URL
       const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyx6pP2OVIRWbmxhlOOSxW4xG0jN8UYoe2gdzRjyanW5GpNI82WMJLKlrUdk51T7Gno/exec';
 
-      // Check if URL is not set
       if (SCRIPT_URL.includes('YOUR_SCRIPT_ID')) {
         setSaveStatus('⚠️ Setup required: Add your Google Apps Script URL first');
         setLoading(false);
@@ -171,8 +232,11 @@ export default function CREGXEngine() {
 
   const exportAsCSV = () => {
     const timestamp = new Date().toLocaleString();
-    const csvData = `CREGX Engine Analysis Report
+    const csvData = `CREGX Engine v4.0 - Industry-Specific Analysis
 Generated: ${timestamp}
+
+SECTOR: ${currentSector.name}
+Conversion Rate: ${(currentSector.conversionRate * 100).toFixed(2)}% (Industry-Specific)
 
 COMPANY INFORMATION
 Company Name,${inputs.companyName}
@@ -200,7 +264,7 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
 
     const element = document.createElement('a');
     element.setAttribute('href', 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvData));
-    element.setAttribute('download', `CREGX_Analysis_${inputs.companyName.replace(/\s+/g, '_')}_${new Date().getTime()}.csv`);
+    element.setAttribute('download', `CREGX_${currentSector.name}_${inputs.companyName.replace(/\s+/g, '_')}_${new Date().getTime()}.csv`);
     element.style.display = 'none';
     document.body.appendChild(element);
     element.click();
@@ -215,13 +279,55 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
             <Zap className="w-6 h-6 text-slate-900" strokeWidth={2.5} />
           </div>
           <div className="min-w-0">
-            <h1 className="text-3xl md:text-4xl font-bold text-white">CREGX Engine v3.0</h1>
-            <p className="text-slate-400 text-xs md:text-sm mt-1 truncate">
-              {inputs.companyName} {inputs.pocName ? `• POC: ${inputs.pocName}` : ''} {inputs.pocContact ? `• ${inputs.pocContact}` : ''}
+            <h1 className="text-3xl md:text-4xl font-bold text-white">CREGX Engine v4.0</h1>
+            <p className="text-slate-400 text-xs md:text-sm mt-1">
+              {inputs.companyName} • {currentSector.name} Sector • {(currentSector.conversionRate * 100).toFixed(1)}% Conversion
             </p>
           </div>
         </div>
-        <p className="text-slate-400 text-base md:text-lg">Sales Pipeline Intelligence with Google Sheets Auto-Save</p>
+        <p className="text-slate-400 text-base md:text-lg">Industry-Specific Sales Pipeline Intelligence</p>
+      </div>
+
+      {/* Sector Selection */}
+      <div className="max-w-7xl mx-auto mb-8">
+        <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4 md:p-6 backdrop-blur-sm">
+          <h2 className="text-lg md:text-xl font-semibold text-white mb-4 flex items-center gap-2">
+            <Target className="w-5 h-5 text-cyan-400" />
+            Select Your Industry
+          </h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {Object.entries(sectorData).map(([key, sector]) => {
+              const Icon = sector.icon;
+              const isSelected = selectedSector === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => handleSectorChange(key)}
+                  className={`p-4 rounded-lg border-2 transition text-left ${
+                    isSelected
+                      ? 'border-cyan-400 bg-cyan-400/10'
+                      : 'border-slate-600 bg-slate-700/30 hover:border-slate-500'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <Icon className={`w-5 h-5 ${isSelected ? 'text-cyan-400' : 'text-slate-400'}`} />
+                    <span className="font-semibold text-white">{sector.name}</span>
+                  </div>
+                  <p className="text-xs text-slate-300 mb-2">{sector.description}</p>
+                  <div className="text-xs font-bold text-cyan-400">
+                    {(sector.conversionRate * 100).toFixed(1)}% Conversion Rate
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">Avg cycle: {sector.avgCycle}</div>
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-4 p-3 bg-blue-900/30 border border-blue-500/30 rounded-lg">
+            <p className="text-xs text-blue-300">
+              <strong>ℹ️ {currentSector.name} Note:</strong> {currentSector.notes}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
@@ -275,7 +381,7 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
                   <input type="number" value={inputs.daysToClose} onChange={(e) => handleInputChange('daysToClose', e.target.value)} className="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div className="space-y-2">
-                  <label className="block text-xs md:text-sm font-medium text-slate-300">Ticket Size (₹)</label>
+                  <label className="block text-xs md:text-sm font-medium text-slate-300">Avg Deal Size (₹)</label>
                   <input type="number" value={inputs.ticketSize} onChange={(e) => handleInputChange('ticketSize', e.target.value)} className="w-full bg-slate-700/50 border border-slate-600 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400" />
                 </div>
                 <div className="space-y-2 pt-2 border-t border-slate-600/50">
@@ -286,6 +392,10 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
             </div>
 
             <div className="border-t border-slate-600/50 pt-4 space-y-2">
+              <div className="bg-emerald-900/30 border border-emerald-500/30 rounded-lg p-3 text-xs">
+                <p className="text-emerald-300"><strong>Conversion Rate:</strong> {(currentSector.conversionRate * 100).toFixed(2)}% ({currentSector.conversionRange})</p>
+                <p className="text-emerald-300 mt-1 text-xs">Industry-specific for accurate revenue delay calculation</p>
+              </div>
               <button onClick={saveToGoogleSheets} disabled={loading} className="w-full bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-600 text-white font-semibold py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition text-sm">
                 <Save className="w-4 h-4" />
                 {loading ? 'Saving...' : '💾 Save to Google Sheets'}
@@ -333,12 +443,14 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
                 <h3 className="text-xs font-semibold text-slate-300">REVENUE DELAY</h3>
                 <DollarSign className="w-5 h-5 text-emerald-400" />
               </div>
-              <div className="text-3xl font-bold text-white">₹<span>{(revenueDelay / 100000).toFixed(1)}L</span></div>
+              <div className="text-3xl font-bold text-white">
+                {revenueDelay >= 10000000 ? `₹${(revenueDelay / 10000000).toFixed(1)}Cr` : `₹${(revenueDelay / 100000).toFixed(1)}L`}
+              </div>
             </div>
             <div className="bg-slate-800/50 border border-slate-700 rounded-xl p-4">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-semibold text-slate-300">EFFECTIVENESS</h3>
-                <FollowUpIcon className="w-5 h-5 text-violet-400" />
+                <Zap className="w-5 h-5 text-violet-400" />
               </div>
               <div className="text-3xl font-bold text-white">{followUpEffectiveness.toFixed(0)}<span className="text-sm text-slate-400">%</span></div>
             </div>
@@ -375,7 +487,7 @@ ${insights.map((insight, idx) => `"${idx + 1}. ${insight}"`).join('\n')}`;
       </div>
 
       <div className="max-w-7xl mx-auto mt-8 pt-6 border-t border-slate-700/50 text-slate-500 text-xs">
-        CREGX Engine v3.0 • With Google Sheets Auto-Save • Production Ready
+        CREGX Engine v4.0 • Industry-Specific Conversion Rates • Manufacturing (8%) | Real Estate (1.5%) | Education (25%) • Production Ready
       </div>
     </div>
   );
